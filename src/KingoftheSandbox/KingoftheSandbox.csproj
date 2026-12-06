@@ -1,0 +1,19 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyTitle>KingoftheSandbox</AssemblyTitle>
+    <Product>KingoftheSandbox</Product>
+    <Description>Windows Sandbox (.wsb) &amp; Local Policy CSP Registry Configuration Manager</Description>
+    <ApplicationIcon>Assets\KingoftheSandbox.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\KingoftheSandbox.ico" />
+  </ItemGroup>
+
+</Project>

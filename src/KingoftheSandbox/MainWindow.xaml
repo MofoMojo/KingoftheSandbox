@@ -1,0 +1,984 @@
+﻿<Window x:Class="KingoftheSandbox.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:models="clr-namespace:KingoftheSandbox.Models"
+        xmlns:services="clr-namespace:KingoftheSandbox.Services"
+        Title="KingoftheSandbox — Windows Sandbox (.wsb) &amp; Local Policy Manager"
+        Icon="pack://application:,,,/Assets/KingoftheSandbox.ico"
+        Width="1360"
+        Height="880"
+        MinWidth="1040"
+        MinHeight="680"
+        Background="{StaticResource BgDeep}"
+        Foreground="{StaticResource TextPrimary}"
+        AllowDrop="True"
+        DragOver="Window_DragOver"
+        Drop="Window_Drop"
+        WindowStartupLocation="CenterScreen">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- App Header -->
+        <Border Grid.Row="0" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="18,12">
+            <DockPanel LastChildFill="False">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                    <Image Source="pack://application:,,,/Assets/KingoftheSandbox.ico"
+                           Width="36"
+                           Height="36"
+                           Margin="0,0,12,0"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
+                    <StackPanel>
+                        <TextBlock Text="KingoftheSandbox" FontSize="18" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" />
+                        <TextBlock Text="Windows Sandbox Configuration (.wsb) Builder &amp; Local Policy CSP Registry Controller" FontSize="12" Foreground="{StaticResource TextMuted}" />
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <Border Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="10,5">
+                        <TextBlock Text="{Binding ElevationBadgeText}" FontSize="12" Foreground="{StaticResource TextSecondary}" />
+                    </Border>
+                    <Button Content="Restart as Administrator"
+                            Style="{StaticResource WarningButton}"
+                            Margin="8,0,0,0"
+                            Visibility="{Binding IsElevated, Converter={StaticResource InverseBoolToVis}}"
+                            Command="{Binding RestartAsAdminCommand}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Main Tabs -->
+        <TabControl Grid.Row="1" Background="Transparent" BorderThickness="0" Padding="0">
+
+            <!-- ========================================================= -->
+            <!-- TAB 1: WSB CONFIGURATION BUILDER (.wsb)                   -->
+            <!-- ========================================================= -->
+            <TabItem Header="WSB Configuration Builder (.wsb)">
+                <Grid Margin="14,10,14,10">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- WSB Toolbar -->
+                    <Border Grid.Row="0" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,10">
+                        <DockPanel>
+                            <WrapPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                                <Button Content="New" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" Command="{Binding NewWsbCommand}" />
+                                <Button Content="Open .wsb..." Style="{StaticResource PrimaryButton}" Margin="0,0,6,0" Command="{Binding OpenWsbCommand}" />
+                                <Button Content="Save" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" Command="{Binding SaveWsbCommand}" />
+                                <Button Content="Save As..." Style="{StaticResource SecondaryButton}" Margin="0,0,10,0" Command="{Binding SaveWsbAsCommand}" />
+                                <Button Content="Start WSB with Open File"
+                                        Style="{StaticResource SuccessButton}"
+                                        Margin="0,0,6,0"
+                                        Command="{Binding StartWithOpenWsbFileCommand}"
+                                        ToolTip="Starts WindowsSandbox.exe with the currently open .wsb file (prompts to save if modified)" />
+                                <Button Content="Quick Launch (Temp/Current)"
+                                        Style="{StaticResource SecondaryButton}"
+                                        Margin="0,0,12,0"
+                                        Command="{Binding LaunchSandboxCommand}"
+                                        ToolTip="Launches WindowsSandbox.exe with the current configuration (uses a temporary .wsb if unsaved)" />
+
+                                <TextBlock Text="Presets:" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" Margin="0,0,6,0" FontSize="12" />
+                                <Button Content="Windows Default" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" Padding="8,4" FontSize="12" Command="{Binding ApplyPresetDefaultCommand}" />
+                                <Button Content="Hardened / Air-Gapped" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" Padding="8,4" FontSize="12" Command="{Binding ApplyPresetHardenedCommand}" />
+                                <Button Content="Dev &amp; Testing" Style="{StaticResource SecondaryButton}" Padding="8,4" FontSize="12" Command="{Binding ApplyPresetDevCommand}" />
+                            </WrapPanel>
+
+                            <TextBlock DockPanel.Dock="Right"
+                                       Text="{Binding CurrentWsbDisplayName}"
+                                       VerticalAlignment="Center"
+                                       HorizontalAlignment="Right"
+                                       Foreground="{StaticResource AccentBlue}"
+                                       FontSize="12"
+                                       TextTrimming="CharacterEllipsis"
+                                       MaxWidth="360"
+                                       ToolTip="Current .wsb file (tip: you can also drag and drop a .wsb file onto this window)" />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Main Split: Settings (Left) + Live XML & Validation (Right) -->
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.45*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="1*" MinWidth="360" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Left Scrollable Settings -->
+                        <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" Padding="0,0,8,0">
+                            <StackPanel>
+
+                                <!-- SECTION: Hardware & Isolation -->
+                                <TextBlock Text="HARDWARE &amp; ISOLATION" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="2,2,0,8" />
+
+                                <!-- vGPU -->
+                                <Border Style="{StaticResource CardBorder}">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                                                <TextBlock Text="Virtualized GPU (vGPU)" FontSize="14.5" FontWeight="SemiBold" />
+                                                <Border Background="{StaticResource BgInput}" CornerRadius="4" Padding="6,2" Margin="8,0,0,0">
+                                                    <TextBlock Text="&lt;vGPU&gt;" FontFamily="Consolas" FontSize="11.5" Foreground="{StaticResource AccentBlue}" />
+                                                </Border>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                                <RadioButton GroupName="WsbVGpu" Content="Default" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.VGpu, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Default}" />
+                                                <RadioButton GroupName="WsbVGpu" Content="Enable" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.VGpu, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Enable}" />
+                                                <RadioButton GroupName="WsbVGpu" Content="Disable" Style="{StaticResource PillRadio}" Margin="0" IsChecked="{Binding Config.VGpu, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Disable}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <TextBlock Text="Enables or disables hardware-accelerated virtualized GPU sharing with the sandbox. When disabled, Windows Sandbox uses WARP software rendering." TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12.5" />
+                                        <TextBlock Text="{Binding VGpuSelectedExplanation}" TextWrapping="Wrap" Foreground="{StaticResource AccentBlue}" FontSize="12" Margin="0,6,0,0" />
+                                        <TextBlock Text="Security note: Enabling virtualized GPU can potentially increase the attack surface of the sandbox." TextWrapping="Wrap" Foreground="{StaticResource AccentAmber}" FontSize="11.5" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Networking -->
+                                <Border Style="{StaticResource CardBorder}">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                                                <TextBlock Text="Networking" FontSize="14.5" FontWeight="SemiBold" />
+                                                <Border Background="{StaticResource BgInput}" CornerRadius="4" Padding="6,2" Margin="8,0,0,0">
+                                                    <TextBlock Text="&lt;Networking&gt;" FontFamily="Consolas" FontSize="11.5" Foreground="{StaticResource AccentBlue}" />
+                                                </Border>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                                <RadioButton GroupName="WsbNet" Content="Default" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.Networking, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Default}" />
+                                                <RadioButton GroupName="WsbNet" Content="Enable" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.Networking, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Enable}" />
+                                                <RadioButton GroupName="WsbNet" Content="Disable" Style="{StaticResource PillRadio}" Margin="0" IsChecked="{Binding Config.Networking, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Disable}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <TextBlock Text="Controls whether the sandbox is connected to the Hyper-V default virtual switch via a virtual NIC." TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12.5" />
+                                        <TextBlock Text="{Binding NetworkingSelectedExplanation}" TextWrapping="Wrap" Foreground="{StaticResource AccentBlue}" FontSize="12" Margin="0,6,0,0" />
+                                        <TextBlock Text="Security note: Networking is enabled by default and can expose untrusted applications to your internal network. Disable it when analyzing untrusted files." TextWrapping="Wrap" Foreground="{StaticResource AccentAmber}" FontSize="11.5" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Protected Client -->
+                                <Border Style="{StaticResource CardBorder}">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                                                <TextBlock Text="Protected Client Mode" FontSize="14.5" FontWeight="SemiBold" />
+                                                <Border Background="{StaticResource BgInput}" CornerRadius="4" Padding="6,2" Margin="8,0,0,0">
+                                                    <TextBlock Text="&lt;ProtectedClient&gt;" FontFamily="Consolas" FontSize="11.5" Foreground="{StaticResource AccentBlue}" />
+                                                </Border>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                                <RadioButton GroupName="WsbPC" Content="Default" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.ProtectedClient, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Default}" />
+                                                <RadioButton GroupName="WsbPC" Content="Enable" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.ProtectedClient, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Enable}" />
+                                                <RadioButton GroupName="WsbPC" Content="Disable" Style="{StaticResource PillRadio}" Margin="0" IsChecked="{Binding Config.ProtectedClient, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Disable}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <TextBlock Text="Places increased security settings on the RDP session by running the sandbox client inside AppContainer Isolation (Credential, Device, File, Network, Process, and Window isolation)." TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12.5" />
+                                        <TextBlock Text="{Binding ProtectedClientSelectedExplanation}" TextWrapping="Wrap" Foreground="{StaticResource AccentBlue}" FontSize="12" Margin="0,6,0,0" />
+                                        <TextBlock Text="Note: Enabling Protected Client may restrict your ability to copy/paste files in and out of the sandbox." TextWrapping="Wrap" Foreground="{StaticResource AccentAmber}" FontSize="11.5" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- MemoryInMB -->
+                                <Border Style="{StaticResource CardBorder}">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                                                <TextBlock Text="Memory Allocation (MB)" FontSize="14.5" FontWeight="SemiBold" />
+                                                <Border Background="{StaticResource BgInput}" CornerRadius="4" Padding="6,2" Margin="8,0,0,0">
+                                                    <TextBlock Text="&lt;MemoryInMB&gt;" FontFamily="Consolas" FontSize="11.5" Foreground="{StaticResource AccentBlue}" />
+                                                </Border>
+                                            </StackPanel>
+                                            <CheckBox DockPanel.Dock="Right"
+                                                      Content="Specify Custom Memory"
+                                                      IsChecked="{Binding Config.UseCustomMemory}"
+                                                      Foreground="{StaticResource TextPrimary}"
+                                                      VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <TextBlock Text="{x:Static models:WsbDocumentationCatalog.MemoryExplanation}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12.5" />
+                                        <Grid Margin="0,10,0,0" IsEnabled="{Binding Config.UseCustomMemory}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="12" />
+                                                <ColumnDefinition Width="95" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Slider Grid.Column="0" Minimum="2048" Maximum="32768" TickFrequency="512" IsSnapToTickEnabled="False" Value="{Binding Config.MemoryInMB}" VerticalAlignment="Center" />
+                                            <TextBox Grid.Column="2" Style="{StaticResource DarkTextBox}" Text="{Binding Config.MemoryInMB, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right" />
+                                            <TextBlock Grid.Column="3" Text=" MB" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" Margin="4,0,0,0" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- SECTION: Device & Redirection -->
+                                <TextBlock Text="DEVICE &amp; REDIRECTION" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="2,8,0,8" />
+
+                                <!-- ClipboardRedirection -->
+                                <Border Style="{StaticResource CardBorder}">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                                                <TextBlock Text="Clipboard Redirection" FontSize="14.5" FontWeight="SemiBold" />
+                                                <Border Background="{StaticResource BgInput}" CornerRadius="4" Padding="6,2" Margin="8,0,0,0">
+                                                    <TextBlock Text="&lt;ClipboardRedirection&gt;" FontFamily="Consolas" FontSize="11.5" Foreground="{StaticResource AccentBlue}" />
+                                                </Border>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                                <RadioButton GroupName="WsbClip" Content="Default" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.ClipboardRedirection, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Default}" />
+                                                <RadioButton GroupName="WsbClip" Content="Enable" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.ClipboardRedirection, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Enable}" />
+                                                <RadioButton GroupName="WsbClip" Content="Disable" Style="{StaticResource PillRadio}" Margin="0" IsChecked="{Binding Config.ClipboardRedirection, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Disable}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <TextBlock Text="Shares the host clipboard with the sandbox so text and files can be copied and pasted back and forth." TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12.5" />
+                                        <TextBlock Text="{Binding ClipboardRedirectionSelectedExplanation}" TextWrapping="Wrap" Foreground="{StaticResource AccentBlue}" FontSize="12" Margin="0,6,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- PrinterRedirection -->
+                                <Border Style="{StaticResource CardBorder}">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                                                <TextBlock Text="Printer Redirection" FontSize="14.5" FontWeight="SemiBold" />
+                                                <Border Background="{StaticResource BgInput}" CornerRadius="4" Padding="6,2" Margin="8,0,0,0">
+                                                    <TextBlock Text="&lt;PrinterRedirection&gt;" FontFamily="Consolas" FontSize="11.5" Foreground="{StaticResource AccentBlue}" />
+                                                </Border>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                                <RadioButton GroupName="WsbPrint" Content="Default" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.PrinterRedirection, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Default}" />
+                                                <RadioButton GroupName="WsbPrint" Content="Enable" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.PrinterRedirection, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Enable}" />
+                                                <RadioButton GroupName="WsbPrint" Content="Disable" Style="{StaticResource PillRadio}" Margin="0" IsChecked="{Binding Config.PrinterRedirection, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Disable}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <TextBlock Text="Shares host printers into the sandbox." TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12.5" />
+                                        <TextBlock Text="{Binding PrinterRedirectionSelectedExplanation}" TextWrapping="Wrap" Foreground="{StaticResource AccentBlue}" FontSize="12" Margin="0,6,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- AudioInput -->
+                                <Border Style="{StaticResource CardBorder}">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                                                <TextBlock Text="Audio Input (Microphone)" FontSize="14.5" FontWeight="SemiBold" />
+                                                <Border Background="{StaticResource BgInput}" CornerRadius="4" Padding="6,2" Margin="8,0,0,0">
+                                                    <TextBlock Text="&lt;AudioInput&gt;" FontFamily="Consolas" FontSize="11.5" Foreground="{StaticResource AccentBlue}" />
+                                                </Border>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                                <RadioButton GroupName="WsbAudio" Content="Default" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.AudioInput, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Default}" />
+                                                <RadioButton GroupName="WsbAudio" Content="Enable" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.AudioInput, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Enable}" />
+                                                <RadioButton GroupName="WsbAudio" Content="Disable" Style="{StaticResource PillRadio}" Margin="0" IsChecked="{Binding Config.AudioInput, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Disable}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <TextBlock Text="Shares the host's microphone input into the sandbox." TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12.5" />
+                                        <TextBlock Text="{Binding AudioInputSelectedExplanation}" TextWrapping="Wrap" Foreground="{StaticResource AccentBlue}" FontSize="12" Margin="0,6,0,0" />
+                                        <TextBlock Text="Security note: Exposing host audio input to the container may have privacy/security implications." TextWrapping="Wrap" Foreground="{StaticResource AccentAmber}" FontSize="11.5" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- VideoInput -->
+                                <Border Style="{StaticResource CardBorder}">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                                                <TextBlock Text="Video Input (Webcam)" FontSize="14.5" FontWeight="SemiBold" />
+                                                <Border Background="{StaticResource BgInput}" CornerRadius="4" Padding="6,2" Margin="8,0,0,0">
+                                                    <TextBlock Text="&lt;VideoInput&gt;" FontFamily="Consolas" FontSize="11.5" Foreground="{StaticResource AccentBlue}" />
+                                                </Border>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                                <RadioButton GroupName="WsbVideo" Content="Default" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.VideoInput, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Default}" />
+                                                <RadioButton GroupName="WsbVideo" Content="Enable" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.VideoInput, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Enable}" />
+                                                <RadioButton GroupName="WsbVideo" Content="Disable" Style="{StaticResource PillRadio}" Margin="0" IsChecked="{Binding Config.VideoInput, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Disable}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <TextBlock Text="Shares the host's webcam/video input into the sandbox." TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12.5" />
+                                        <TextBlock Text="{Binding VideoInputSelectedExplanation}" TextWrapping="Wrap" Foreground="{StaticResource AccentBlue}" FontSize="12" Margin="0,6,0,0" />
+                                        <TextBlock Text="Security note: Exposing host video input to the container may have privacy/security implications." TextWrapping="Wrap" Foreground="{StaticResource AccentAmber}" FontSize="11.5" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- SECTION: Mapped Folders -->
+                                <TextBlock Text="MAPPED FOLDERS &amp; STARTUP" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="2,8,0,8" />
+
+                                <Border Style="{StaticResource CardBorder}">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                                                <TextBlock Text="Mapped Folders" FontSize="14.5" FontWeight="SemiBold" />
+                                                <Border Background="{StaticResource BgInput}" CornerRadius="4" Padding="6,2" Margin="8,0,0,0">
+                                                    <TextBlock Text="&lt;MappedFolders&gt;" FontFamily="Consolas" FontSize="11.5" Foreground="{StaticResource AccentBlue}" />
+                                                </Border>
+                                            </StackPanel>
+                                            <Button DockPanel.Dock="Right" Content="+ Add Mapped Folder" Style="{StaticResource PrimaryButton}" Padding="10,4" FontSize="12" Command="{Binding AddMappedFolderCommand}" />
+                                        </DockPanel>
+                                        <TextBlock Text="{x:Static models:WsbDocumentationCatalog.MappedFoldersExplanation}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12" Margin="0,0,0,10" />
+
+                                        <ItemsControl ItemsSource="{Binding Config.MappedFolders}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="{StaticResource BgCardAlt}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,8">
+                                                        <StackPanel>
+                                                            <Grid Margin="0,0,0,6">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="110" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBlock Grid.Column="0" Text="HostFolder:" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" FontSize="12" />
+                                                                <TextBox Grid.Column="1" Style="{StaticResource DarkTextBox}" Text="{Binding HostFolder, UpdateSourceTrigger=PropertyChanged}" ToolTip="Absolute host path (environment variables supported on Win11 23H2+)" />
+                                                                <Button Grid.Column="2" Content="Browse..." Style="{StaticResource SecondaryButton}" Margin="6,0,0,0" Padding="8,4" FontSize="12"
+                                                                        Command="{Binding DataContext.BrowseHostFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                        CommandParameter="{Binding}" />
+                                                                <Button Grid.Column="3" Content="Remove" Style="{StaticResource SecondaryButton}" Margin="6,0,0,0" Padding="8,4" FontSize="12" Foreground="#FCA5A5"
+                                                                        Command="{Binding DataContext.RemoveMappedFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                        CommandParameter="{Binding}" />
+                                                            </Grid>
+
+                                                            <Grid Margin="0,0,0,6">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="110" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBlock Grid.Column="0" Text="SandboxFolder:" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" FontSize="12" />
+                                                                <TextBox Grid.Column="1" Style="{StaticResource DarkTextBox}" Text="{Binding SandboxFolder, UpdateSourceTrigger=PropertyChanged}" ToolTip="Optional absolute path in sandbox. Blank maps to WDAGUtilityAccount Desktop." />
+                                                                <CheckBox Grid.Column="2" Content="Read-Only" IsChecked="{Binding ReadOnly}" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                                            </Grid>
+
+                                                            <DockPanel>
+                                                                <TextBlock DockPanel.Dock="Left" Text="{Binding HostFolderStatus}" FontSize="11.5" Foreground="{StaticResource TextMuted}" />
+                                                                <TextBlock DockPanel.Dock="Right" Text="{Binding EffectiveSandboxFolder, StringFormat='Maps to: {0}'}" FontSize="11.5" Foreground="{StaticResource AccentBlue}" />
+                                                            </DockPanel>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- LogonCommand -->
+                                <Border Style="{StaticResource CardBorder}">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                            <TextBlock Text="Logon Command(s)" FontSize="14.5" FontWeight="SemiBold" />
+                                            <Border Background="{StaticResource BgInput}" CornerRadius="4" Padding="6,2" Margin="8,0,0,0">
+                                                <TextBlock Text="&lt;LogonCommand&gt;&lt;Command&gt;" FontFamily="Consolas" FontSize="11.5" Foreground="{StaticResource AccentBlue}" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="{x:Static models:WsbDocumentationCatalog.LogonCommandExplanation}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12" Margin="0,0,0,8" />
+                                        <TextBox Style="{StaticResource DarkTextBox}"
+                                                 FontFamily="Consolas"
+                                                 AcceptsReturn="True"
+                                                 MinHeight="56"
+                                                 VerticalScrollBarVisibility="Auto"
+                                                 Text="{Binding Config.LogonCommand, UpdateSourceTrigger=PropertyChanged}"
+                                                 ToolTip="Enter one command per line. Each line becomes a &lt;Command&gt; element." />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- SECTION: Advanced / Undocumented WSB Settings -->
+                                <Expander IsExpanded="False" Margin="0,8,0,10" Foreground="{StaticResource AccentAmber}">
+                                    <Expander.Header>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="ADVANCED / UNDOCUMENTED .WSB SETTINGS (EXPERIMENTAL)" Foreground="{StaticResource AccentAmber}" FontWeight="Bold" FontSize="11.5" />
+                                            <TextBlock Text="  (Click to expand)" Foreground="{StaticResource TextMuted}" FontWeight="Normal" FontSize="11" />
+                                        </StackPanel>
+                                    </Expander.Header>
+                                    <StackPanel Margin="0,8,0,0">
+                                        <Border Background="#2A1F0D" BorderBrush="{StaticResource AccentAmber}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10">
+                                            <TextBlock Text="{x:Static models:WsbDocumentationCatalog.AdvancedWsbDisclaimer}" TextWrapping="Wrap" Foreground="#FDE68A" FontSize="12" />
+                                        </Border>
+
+                                        <!-- SmartCardRedirection -->
+                                        <Border Style="{StaticResource CardBorder}">
+                                            <StackPanel>
+                                                <DockPanel Margin="0,0,0,4">
+                                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                                                        <TextBlock Text="Smart Card Redirection" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                                                        <Border Background="{StaticResource BgInput}" CornerRadius="4" Padding="6,2" Margin="8,0,0,0">
+                                                            <TextBlock Text="&lt;SmartCardRedirection&gt;" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentAmber}" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                                        <RadioButton GroupName="WsbSC" Content="Default" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.SmartCardRedirection, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Default}" />
+                                                        <RadioButton GroupName="WsbSC" Content="Enable" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.SmartCardRedirection, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Enable}" />
+                                                        <RadioButton GroupName="WsbSC" Content="Disable" Style="{StaticResource PillRadio}" Margin="0" IsChecked="{Binding Config.SmartCardRedirection, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Disable}" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                                <TextBlock Text="Shares host smart card readers into the Windows Sandbox RDP session." TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- FullScreenMode & TargetDisplay -->
+                                        <Border Style="{StaticResource CardBorder}">
+                                            <StackPanel>
+                                                <DockPanel Margin="0,0,0,6">
+                                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                                                        <TextBlock Text="Full Screen Mode &amp; Target Display" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                                                        <Border Background="{StaticResource BgInput}" CornerRadius="4" Padding="6,2" Margin="8,0,0,0">
+                                                            <TextBlock Text="&lt;FullScreenMode&gt; / &lt;TargetDisplay&gt;" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentAmber}" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                                        <RadioButton GroupName="WsbFS" Content="Default" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.FullScreenMode, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Default}" />
+                                                        <RadioButton GroupName="WsbFS" Content="Enable" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.FullScreenMode, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Enable}" />
+                                                        <RadioButton GroupName="WsbFS" Content="Disable" Style="{StaticResource PillRadio}" Margin="0" IsChecked="{Binding Config.FullScreenMode, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Disable}" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                                <TextBlock Text="Launches Windows Sandbox in fullscreen mode and optionally targets a specific monitor index (0, 1, 2...)." TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12" Margin="0,0,0,8" />
+                                                <StackPanel Orientation="Horizontal">
+                                                    <CheckBox Content="Specify TargetDisplay index:" IsChecked="{Binding Config.UseTargetDisplay}" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                                    <TextBox Style="{StaticResource DarkTextBox}" Width="70" IsEnabled="{Binding Config.UseTargetDisplay}" Text="{Binding Config.TargetDisplay, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- RdpTransport & RailMode -->
+                                        <Border Style="{StaticResource CardBorder}">
+                                            <StackPanel>
+                                                <DockPanel Margin="0,0,0,6">
+                                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                                                        <TextBlock Text="RDP Transport" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                                                        <Border Background="{StaticResource BgInput}" CornerRadius="4" Padding="6,2" Margin="8,0,0,0">
+                                                            <TextBlock Text="&lt;RdpTransport&gt;" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentAmber}" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                                        <RadioButton GroupName="WsbRdp" Content="Default" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.RdpTransport, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Default}" />
+                                                        <RadioButton GroupName="WsbRdp" Content="NamedPipe" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.RdpTransport, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=NamedPipe}" />
+                                                        <RadioButton GroupName="WsbRdp" Content="Local" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.RdpTransport, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Local}" />
+                                                        <RadioButton GroupName="WsbRdp" Content="TCP" Style="{StaticResource PillRadio}" Margin="0" IsChecked="{Binding Config.RdpTransport, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=TCP}" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                                <TextBlock Text="Selects the underlying RDP transport channel (NamedPipe is default, Local, or TCP)." TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12" Margin="0,0,0,10" />
+
+                                                <DockPanel>
+                                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                                                        <TextBlock Text="RAIL Mode (RemoteApp)" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                                                        <Border Background="{StaticResource BgInput}" CornerRadius="4" Padding="6,2" Margin="8,0,0,0">
+                                                            <TextBlock Text="&lt;RailMode&gt;" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentAmber}" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                                        <RadioButton GroupName="WsbRail" Content="Default" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.RailMode, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Default}" />
+                                                        <RadioButton GroupName="WsbRail" Content="Enable" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.RailMode, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Enable}" />
+                                                        <RadioButton GroupName="WsbRail" Content="Disable" Style="{StaticResource PillRadio}" Margin="0" IsChecked="{Binding Config.RailMode, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Disable}" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- RebootSupport & PersistenceSupport -->
+                                        <Border Style="{StaticResource CardBorder}">
+                                            <StackPanel>
+                                                <DockPanel Margin="0,0,0,8">
+                                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                                                        <TextBlock Text="Reboot Support" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                                                        <Border Background="{StaticResource BgInput}" CornerRadius="4" Padding="6,2" Margin="8,0,0,0">
+                                                            <TextBlock Text="&lt;RebootSupport&gt;" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentAmber}" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                                        <RadioButton GroupName="WsbReb" Content="Default" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.RebootSupport, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Default}" />
+                                                        <RadioButton GroupName="WsbReb" Content="Enable" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.RebootSupport, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Enable}" />
+                                                        <RadioButton GroupName="WsbReb" Content="Disable" Style="{StaticResource PillRadio}" Margin="0" IsChecked="{Binding Config.RebootSupport, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Disable}" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                                <DockPanel>
+                                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                                                        <TextBlock Text="Persistence Support" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                                                        <Border Background="{StaticResource BgInput}" CornerRadius="4" Padding="6,2" Margin="8,0,0,0">
+                                                            <TextBlock Text="&lt;PersistenceSupport&gt;" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentAmber}" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                                        <RadioButton GroupName="WsbPers" Content="Default" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.PersistenceSupport, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Default}" />
+                                                        <RadioButton GroupName="WsbPers" Content="Enable" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.PersistenceSupport, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Enable}" />
+                                                        <RadioButton GroupName="WsbPers" Content="Disable" Style="{StaticResource PillRadio}" Margin="0" IsChecked="{Binding Config.PersistenceSupport, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Disable}" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                                <TextBlock Text="Controls guest reboot persistence and container persistence support (may require matching Windows build / storage config)." TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12" Margin="0,6,0,0" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- StorageConfiguration -->
+                                        <Border Style="{StaticResource CardBorder}">
+                                            <StackPanel>
+                                                <DockPanel Margin="0,0,0,6">
+                                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                                                        <TextBlock Text="Storage Configuration" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                                                        <Border Background="{StaticResource BgInput}" CornerRadius="4" Padding="6,2" Margin="8,0,0,0">
+                                                            <TextBlock Text="&lt;StorageConfiguration&gt;" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentAmber}" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <CheckBox DockPanel.Dock="Right" Content="Include StorageConfiguration" IsChecked="{Binding Config.UseStorageConfiguration}" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
+                                                </DockPanel>
+                                                <TextBlock Text="Custom virtual disk storage path, disk size in MB, and disk encryption toggle." TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12" Margin="0,0,0,8" />
+                                                <StackPanel IsEnabled="{Binding Config.UseStorageConfiguration}">
+                                                    <Grid Margin="0,0,0,6">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="120" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="StoragePath:" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" FontSize="12" />
+                                                        <TextBox Grid.Column="1" Style="{StaticResource DarkTextBox}" Text="{Binding Config.StoragePath, UpdateSourceTrigger=PropertyChanged}" />
+                                                    </Grid>
+                                                    <Grid Margin="0,0,0,6">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="120" />
+                                                            <ColumnDefinition Width="120" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="DiskSizeInMB:" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" FontSize="12" />
+                                                        <TextBox Grid.Column="1" Style="{StaticResource DarkTextBox}" Text="{Binding Config.DiskSizeInMB, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right" />
+                                                        <TextBlock Grid.Column="2" Text=" MB" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" Margin="4,0,0,0" />
+                                                    </Grid>
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Left" Text="DiskEncryption:" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" FontSize="12" Width="120" />
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <RadioButton GroupName="WsbEnc" Content="Default" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.DiskEncryption, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Default}" />
+                                                            <RadioButton GroupName="WsbEnc" Content="Enable" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.DiskEncryption, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Enable}" />
+                                                            <RadioButton GroupName="WsbEnc" Content="Disable" Style="{StaticResource PillRadio}" Margin="0" IsChecked="{Binding Config.DiskEncryption, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Disable}" />
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- Account Credentials & Profile / Native Launcher Fields -->
+                                        <Border Style="{StaticResource CardBorder}">
+                                            <StackPanel>
+                                                <TextBlock Text="Account, Profile &amp; Native Launcher Options" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,6" />
+                                                <TextBlock Text="Optional custom sandbox account (&lt;AccountUser&gt;/&lt;AccountPassword&gt;), modern recipe metadata (&lt;DisplayName&gt;/&lt;WorkingDirectory&gt;), and native launcher options (&lt;SandboxName&gt;, &lt;SandboxType&gt;, &lt;SilentMode&gt;, &lt;ExitInfoPath&gt;)." TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12" Margin="0,0,0,8" />
+
+                                                <Grid Margin="0,0,0,6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="130" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="12" />
+                                                        <ColumnDefinition Width="125" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="AccountUser:" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" FontSize="12" />
+                                                    <TextBox Grid.Column="1" Style="{StaticResource DarkTextBox}" Text="{Binding Config.AccountUser, UpdateSourceTrigger=PropertyChanged}" />
+                                                    <TextBlock Grid.Column="3" Text="AccountPassword:" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" FontSize="12" />
+                                                    <TextBox Grid.Column="4" Style="{StaticResource DarkTextBox}" Text="{Binding Config.AccountPassword, UpdateSourceTrigger=PropertyChanged}" />
+                                                </Grid>
+
+                                                <Grid Margin="0,0,0,6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="130" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="12" />
+                                                        <ColumnDefinition Width="125" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="DisplayName:" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" FontSize="12" />
+                                                    <TextBox Grid.Column="1" Style="{StaticResource DarkTextBox}" Text="{Binding Config.DisplayName, UpdateSourceTrigger=PropertyChanged}" />
+                                                    <TextBlock Grid.Column="3" Text="WorkingDirectory:" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" FontSize="12" />
+                                                    <TextBox Grid.Column="4" Style="{StaticResource DarkTextBox}" Text="{Binding Config.WorkingDirectory, UpdateSourceTrigger=PropertyChanged}" />
+                                                </Grid>
+
+                                                <Grid Margin="0,0,0,6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="130" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="12" />
+                                                        <ColumnDefinition Width="125" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="SandboxName:" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" FontSize="12" />
+                                                    <TextBox Grid.Column="1" Style="{StaticResource DarkTextBox}" Text="{Binding Config.SandboxName, UpdateSourceTrigger=PropertyChanged}" />
+                                                    <TextBlock Grid.Column="3" Text="ExitInfoPath:" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" FontSize="12" />
+                                                    <TextBox Grid.Column="4" Style="{StaticResource DarkTextBox}" Text="{Binding Config.ExitInfoPath, UpdateSourceTrigger=PropertyChanged}" />
+                                                </Grid>
+
+                                                <DockPanel Margin="0,4,0,6">
+                                                    <TextBlock DockPanel.Dock="Left" Text="SandboxType:" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" FontSize="12" Width="130" />
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <RadioButton GroupName="WsbType" Content="Default" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.SandboxType, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Default}" />
+                                                        <RadioButton GroupName="WsbType" Content="HyperV" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.SandboxType, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=HyperV}" />
+                                                        <RadioButton GroupName="WsbType" Content="Process" Style="{StaticResource PillRadio}" Margin="0" IsChecked="{Binding Config.SandboxType, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Process}" />
+                                                    </StackPanel>
+                                                </DockPanel>
+
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Left" Text="SilentMode:" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" FontSize="12" Width="130" />
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <RadioButton GroupName="WsbSilent" Content="Default" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.SilentMode, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Default}" />
+                                                        <RadioButton GroupName="WsbSilent" Content="Enable" Style="{StaticResource PillRadio}" IsChecked="{Binding Config.SilentMode, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Enable}" />
+                                                        <RadioButton GroupName="WsbSilent" Content="Disable" Style="{StaticResource PillRadio}" Margin="0" IsChecked="{Binding Config.SilentMode, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Disable}" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </Expander>
+
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <!-- Right Column: Live XML Preview & Validation -->
+                        <Grid Grid.Column="2">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="1.3*" />
+                                <RowDefinition Height="10" />
+                                <RowDefinition Height="0.9*" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Live XML Card -->
+                            <Border Grid.Row="0" Style="{StaticResource CardBorder}" Margin="0">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+
+                                    <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                                        <TextBlock DockPanel.Dock="Left" Text="Live .wsb XML Preview" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <Button DockPanel.Dock="Right" Content="Copy XML" Style="{StaticResource SecondaryButton}" Padding="10,4" FontSize="12" Command="{Binding CopyXmlCommand}" />
+                                    </DockPanel>
+
+                                    <CheckBox Grid.Row="1" Content="Include explicit &lt;Default&gt; XML elements" IsChecked="{Binding IncludeDefaultXmlTags}" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="0,0,0,8" />
+
+                                    <TextBox Grid.Row="2"
+                                             Text="{Binding XmlPreview, Mode=OneWay}"
+                                             IsReadOnly="True"
+                                             FontFamily="Consolas"
+                                             FontSize="12.5"
+                                             Background="{StaticResource BgInput}"
+                                             Foreground="#E2E8F0"
+                                             BorderBrush="{StaticResource BorderSubtle}"
+                                             BorderThickness="1"
+                                             Padding="10"
+                                             VerticalScrollBarVisibility="Auto"
+                                             HorizontalScrollBarVisibility="Auto"
+                                             AcceptsReturn="True" />
+                                </Grid>
+                            </Border>
+
+                            <!-- Diagnostics & Policy Conflicts Card -->
+                            <Border Grid.Row="2" Style="{StaticResource CardBorder}" Margin="0">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+
+                                    <TextBlock Grid.Row="0" Text="Validation, Security Notes &amp; Host Policy Checks" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,8" />
+
+                                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                        <ItemsControl ItemsSource="{Binding ValidationDiagnostics}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="{StaticResource BgCardAlt}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="8" Margin="0,0,0,6">
+                                                        <StackPanel>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <TextBlock Text="{Binding Severity}" FontWeight="Bold" FontSize="11.5" Foreground="{Binding Severity, Converter={StaticResource SeverityToBrush}}" Margin="0,0,6,0" />
+                                                                <TextBlock Text="{Binding Setting}" FontWeight="SemiBold" FontSize="11.5" Foreground="{StaticResource TextPrimary}" />
+                                                            </StackPanel>
+                                                            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,3,0,0" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </Grid>
+
+                    <!-- READABLE SUMMARY BAR AT BOTTOM OF WSB TAB -->
+                    <Border Grid.Row="2" Background="#0F172A" BorderBrush="{StaticResource AccentBlue}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,10,0,0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="WSB CONFIGURATION SUMMARY (EFFECTIVE BEHAVIOR)" FontSize="11" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="0,0,0,5" />
+
+                            <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,3">
+                                <TextBlock Text="Enabled: " FontWeight="Bold" Foreground="{StaticResource AccentGreen}" FontSize="12.5" />
+                                <TextBlock Text="{Binding WsbSummary.EnabledItems}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimary}" FontSize="12.5" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,3">
+                                <TextBlock Text="Disabled: " FontWeight="Bold" Foreground="{StaticResource AccentRed}" FontSize="12.5" />
+                                <TextBlock Text="{Binding WsbSummary.DisabledItems}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12.5" />
+                            </StackPanel>
+
+                            <WrapPanel Grid.Row="3" Margin="0,2,0,0">
+                                <TextBlock Text="Memory: " FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" FontSize="12" />
+                                <TextBlock Text="{Binding WsbSummary.MemorySummary}" Foreground="{StaticResource TextPrimary}" FontSize="12" Margin="0,0,16,0" />
+                                <TextBlock Text="Mapped Folders: " FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" FontSize="12" />
+                                <TextBlock Text="{Binding WsbSummary.MappedFoldersSummary}" Foreground="{StaticResource TextPrimary}" FontSize="12" Margin="0,0,16,0" />
+                                <TextBlock Text="Logon Command: " FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" FontSize="12" />
+                                <TextBlock Text="{Binding WsbSummary.LogonCommandSummary}" Foreground="{StaticResource TextPrimary}" FontSize="12" Margin="0,0,16,0" />
+                                <TextBlock Text="Advanced / Undocumented: " FontWeight="SemiBold" Foreground="{StaticResource AccentAmber}" FontSize="12" />
+                                <TextBlock Text="{Binding WsbSummary.AdvancedSummary}" Foreground="{StaticResource TextSecondary}" FontSize="12" />
+                            </WrapPanel>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- ========================================================= -->
+            <!-- TAB 2: LOCAL POLICY CONFIGURATION (REGISTRY / POLICY CSP) -->
+            <!-- ========================================================= -->
+            <TabItem Header="Local Policy Configuration (Registry / CSP)">
+                <Grid Margin="14,10,14,10">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Policy Toolbar -->
+                    <Border Grid.Row="0" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,10">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                                <TextBlock Text="Machine-Wide Windows Sandbox Policies (Policy CSP / WindowsSandbox.admx)" FontSize="13.5" FontWeight="SemiBold" />
+                                <TextBlock Text="{x:Static services:SandboxPolicyService.FullSandboxPolicyKeyPath}" FontFamily="Consolas" FontSize="12" Foreground="{StaticResource AccentBlue}" Margin="0,2,0,0" />
+                            </StackPanel>
+
+                            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                <Button Content="Refresh Live Registry" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" Command="{Binding RefreshPoliciesCommand}" />
+                                <Button Content="Reset All to Not Configured" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" Command="{Binding ResetPoliciesToNotConfiguredCommand}" />
+                                <Button Content="Export .reg File..." Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" Command="{Binding ExportRegFileCommand}" />
+                                <Button Content="Apply Changes to Registry" Style="{StaticResource PrimaryButton}" Command="{Binding ApplyPoliciesCommand}" />
+                            </WrapPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Scrollable Policy Cards + Related Host Diagnostics -->
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,8,0">
+                        <StackPanel>
+                            <TextBlock Text="OFFICIAL WINDOWSSANDBOX POLICY CSP REGISTRY VALUES (REG_DWORD)" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="2,0,0,8" />
+
+                            <ItemsControl ItemsSource="{Binding Policies}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource CardBorder}">
+                                            <StackPanel>
+                                                <!-- Top Row: Name, Value Name, Live Status Badge, Segmented Control -->
+                                                <DockPanel Margin="0,0,0,8">
+                                                    <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding FriendlyName}" FontSize="15" FontWeight="SemiBold" />
+                                                            <Border Background="{StaticResource BgInput}" CornerRadius="4" Padding="6,2" Margin="8,0,0,0">
+                                                                <TextBlock Text="{Binding RegistryValueName}" FontFamily="Consolas" FontSize="11.5" Foreground="{StaticResource AccentBlue}" />
+                                                            </Border>
+                                                            <Border CornerRadius="4" Padding="7,2" Margin="8,0,0,0" Background="{Binding LiveState, Converter={StaticResource PolicyLiveStateToBrush}}">
+                                                                <TextBlock Text="{Binding LiveStateLabel}" FontSize="11" FontWeight="SemiBold" Foreground="White" />
+                                                            </Border>
+                                                            <Border Background="#92400E" CornerRadius="4" Padding="7,2" Margin="6,0,0,0" Visibility="{Binding HasPendingChange, Converter={StaticResource BoolToVis}}">
+                                                                <TextBlock Text="Pending Change" FontSize="11" FontWeight="SemiBold" Foreground="#FDE68A" />
+                                                            </Border>
+                                                        </StackPanel>
+                                                    </StackPanel>
+
+                                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                                        <RadioButton GroupName="{Binding PolicyName}" Content="Not Configured" Style="{StaticResource PillRadio}"
+                                                                     IsChecked="{Binding DesiredState, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=NotConfigured}" />
+                                                        <RadioButton GroupName="{Binding PolicyName}" Content="Enabled (1)" Style="{StaticResource PillRadio}"
+                                                                     IsChecked="{Binding DesiredState, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Enabled}" />
+                                                        <RadioButton GroupName="{Binding PolicyName}" Content="Disabled (0)" Style="{StaticResource PillRadio}" Margin="0"
+                                                                     IsChecked="{Binding DesiredState, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Disabled}" />
+                                                    </StackPanel>
+                                                </DockPanel>
+
+                                                <!-- Policy Summary -->
+                                                <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimary}" FontSize="12.5" Margin="0,0,0,6" />
+
+                                                <!-- Per-Setting Explanations -->
+                                                <Border Background="{StaticResource BgCardAlt}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,6">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding SelectedStateExplanation, StringFormat='Selected: {0}'}" TextWrapping="Wrap" Foreground="{StaticResource AccentBlue}" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,6" />
+                                                        <TextBlock Text="{Binding EnabledExplanation}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="11.5" Margin="0,0,0,2" />
+                                                        <TextBlock Text="{Binding DisabledExplanation}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="11.5" Margin="0,0,0,2" />
+                                                        <TextBlock Text="{Binding NotConfiguredExplanation}" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" FontSize="11.5" />
+                                                    </StackPanel>
+                                                </Border>
+
+                                                <!-- Dependency & Security Warnings -->
+                                                <TextBlock Text="{Binding SecurityNote, StringFormat='Security note: {0}'}"
+                                                           TextWrapping="Wrap"
+                                                           Foreground="{StaticResource AccentAmber}"
+                                                           FontSize="11.5"
+                                                           Margin="0,0,0,3" />
+                                                <TextBlock Text="{Binding DependencyNote, StringFormat='Dependency: {0}'}"
+                                                           TextWrapping="Wrap"
+                                                           Foreground="#F97316"
+                                                           FontSize="11.5"
+                                                           FontWeight="SemiBold"
+                                                           Margin="0,0,0,4"
+                                                           Visibility="{Binding DependencyWarningActive, Converter={StaticResource BoolToVis}}" />
+
+                                                <!-- Metadata Footer -->
+                                                <WrapPanel Margin="0,2,0,0">
+                                                    <TextBlock Text="OMA-URI: " FontSize="11" Foreground="{StaticResource TextMuted}" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding OmaUri}" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,0,14,0" />
+                                                    <TextBlock Text="OS: " FontSize="11" Foreground="{StaticResource TextMuted}" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding ApplicableOs}" FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,0,14,0" />
+                                                    <TextBlock Text="ADMX: " FontSize="11" Foreground="{StaticResource TextMuted}" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding AdmxFileName}" FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,0,14,0" />
+                                                    <TextBlock Text="Note: Restart Windows Sandbox after changes." FontSize="11" Foreground="{StaticResource TextMuted}" FontStyle="Italic" />
+                                                </WrapPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <!-- INTERNAL / UNDOCUMENTED REGISTRY SETTINGS (MINED FROM WINDOWSSANDBOX.EXE) -->
+                            <Expander IsExpanded="False" Margin="0,8,0,10" Foreground="{StaticResource AccentAmber}">
+                                <Expander.Header>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="INTERNAL / UNDOCUMENTED REGISTRY SETTINGS (HKLM — ADVANCED)" Foreground="{StaticResource AccentAmber}" FontWeight="Bold" FontSize="11.5" />
+                                        <TextBlock Text="  (DisableStoreApp, WPR Debug Tracing, CmService DevelopmentMode — click to expand)" Foreground="{StaticResource TextMuted}" FontWeight="Normal" FontSize="11" />
+                                    </StackPanel>
+                                </Expander.Header>
+                                <StackPanel Margin="0,8,0,0">
+                                    <ItemsControl ItemsSource="{Binding InternalRegistrySettings}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Style="{StaticResource CardBorder}">
+                                                    <StackPanel>
+                                                        <DockPanel Margin="0,0,0,6">
+                                                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding FriendlyName}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                                                                <Border Background="{StaticResource BgInput}" CornerRadius="4" Padding="6,2" Margin="8,0,0,0">
+                                                                    <TextBlock Text="{Binding RegistryValueName}" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentAmber}" />
+                                                                </Border>
+                                                                <Border CornerRadius="4" Padding="7,2" Margin="8,0,0,0" Background="{Binding LiveBadgeState, Converter={StaticResource PolicyLiveStateToBrush}}">
+                                                                    <TextBlock Text="{Binding LiveBadgeText}" FontSize="11" FontWeight="SemiBold" Foreground="White" />
+                                                                </Border>
+                                                                <Border Background="#92400E" CornerRadius="4" Padding="7,2" Margin="6,0,0,0" Visibility="{Binding HasPendingChange, Converter={StaticResource BoolToVis}}">
+                                                                    <TextBlock Text="Pending Change" FontSize="11" FontWeight="SemiBold" Foreground="#FDE68A" />
+                                                                </Border>
+                                                            </StackPanel>
+
+                                                            <!-- DWORD Toggle Controls -->
+                                                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center"
+                                                                        Visibility="{Binding IsDWordToggle, Converter={StaticResource BoolToVis}}">
+                                                                <RadioButton GroupName="{Binding Id}" Content="Not Configured" Style="{StaticResource PillRadio}"
+                                                                             IsChecked="{Binding DesiredDWordState, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=NotConfigured}" />
+                                                                <RadioButton GroupName="{Binding Id}" Content="Enabled (1)" Style="{StaticResource PillRadio}"
+                                                                             IsChecked="{Binding DesiredDWordState, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Enabled}" />
+                                                                <RadioButton GroupName="{Binding Id}" Content="Disabled (0)" Style="{StaticResource PillRadio}" Margin="0"
+                                                                             IsChecked="{Binding DesiredDWordState, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=Disabled}" />
+                                                            </StackPanel>
+                                                        </DockPanel>
+
+                                                        <TextBlock Text="{Binding FullRegistryKeyPath}" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,0,0,4" />
+                                                        <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimary}" FontSize="12.5" Margin="0,0,0,4" />
+                                                        <TextBlock Text="{Binding EnabledOrSetExplanation}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="11.5" Margin="0,0,0,2" />
+                                                        <TextBlock Text="{Binding DisabledOrEmptyExplanation}" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" FontSize="11.5" Margin="0,0,0,6" />
+
+                                                        <!-- String Value Editor -->
+                                                        <Grid Visibility="{Binding IsStringValue, Converter={StaticResource BoolToVis}}">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="*" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Grid.Column="0" Text="REG_SZ Value (blank = delete): " VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" FontSize="12" Margin="0,0,8,0" />
+                                                            <TextBox Grid.Column="1" Style="{StaticResource DarkTextBox}" FontFamily="Consolas" Text="{Binding DesiredStringValue, UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding DefaultHint}" />
+                                                        </Grid>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Expander>
+
+                            <!-- RELATED HOST POLICIES & PREREQUISITES (READ-ONLY) -->
+                            <TextBlock Text="RELATED HOST POLICIES &amp; PREREQUISITES AFFECTING WINDOWS SANDBOX (LIVE READ-ONLY)" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="2,10,0,8" />
+
+                            <ItemsControl ItemsSource="{Binding RelatedHostDiagnostics}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{StaticResource BgCardAlt}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,6">
+                                            <DockPanel>
+                                                <StackPanel DockPanel.Dock="Left">
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource TextPrimary}" />
+                                                    <TextBlock Text="{Binding SourcePath}" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,2,0,2" />
+                                                    <TextBlock Text="{Binding Impact}" TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource TextSecondary}" />
+                                                </StackPanel>
+                                                <Border DockPanel.Dock="Right" VerticalAlignment="Center" Background="{StaticResource BgInput}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="5" Padding="8,4" Margin="12,0,0,0">
+                                                    <TextBlock Text="{Binding CurrentValue}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AccentBlue}" />
+                                                </Border>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- READABLE SUMMARY BAR AT BOTTOM OF LOCAL POLICY TAB -->
+                    <Border Grid.Row="2" Background="#0F172A" BorderBrush="{StaticResource AccentBlue}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,10,0,0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <DockPanel Grid.Row="0" Margin="0,0,0,5">
+                                <TextBlock DockPanel.Dock="Left" Text="CURRENT LIVE LOCAL POLICY SUMMARY (HKLM REGISTRY)" FontSize="11" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding PolicySummary.PendingChangeCount, StringFormat='Unsaved Pending Changes: {0}'}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentAmber}" />
+                            </DockPanel>
+
+                            <TextBlock Grid.Row="1" Text="{Binding PolicySummary.EffectiveSummaryLine}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" FontSize="12.5" Margin="0,0,0,4" />
+
+                            <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,2">
+                                <TextBlock Text="Explicitly Enabled (1): " FontWeight="Bold" Foreground="{StaticResource AccentGreen}" FontSize="12" />
+                                <TextBlock Text="{Binding PolicySummary.EnabledPolicies}" TextWrapping="Wrap" Foreground="{StaticResource TextPrimary}" FontSize="12" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,0,0,2">
+                                <TextBlock Text="Explicitly Disabled (0): " FontWeight="Bold" Foreground="{StaticResource AccentRed}" FontSize="12" />
+                                <TextBlock Text="{Binding PolicySummary.DisabledPolicies}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,0,0,2">
+                                <TextBlock Text="Not Configured (Windows Defaults): " FontWeight="Bold" Foreground="{StaticResource TextMuted}" FontSize="12" />
+                                <TextBlock Text="{Binding PolicySummary.NotConfiguredPolicies}" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" FontSize="12" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="5" Orientation="Horizontal">
+                                <TextBlock Text="Internal / Undocumented Active Overrides: " FontWeight="Bold" Foreground="{StaticResource AccentAmber}" FontSize="12" />
+                                <TextBlock Text="{Binding PolicySummary.InternalOverridesSummary}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+        </TabControl>
+
+        <!-- Footer Status Bar -->
+        <Border Grid.Row="2" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="14,6">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Left" Text="{Binding StatusMessage}" FontSize="12" Foreground="{StaticResource TextSecondary}" />
+                <TextBlock DockPanel.Dock="Right" Text="KingoftheSandbox • Microsoft Learn WSB &amp; Policy CSP Reference" FontSize="11.5" Foreground="{StaticResource TextMuted}" />
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>
+
