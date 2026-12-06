@@ -2,6 +2,8 @@
 
 A native Windows WPF (.NET 8) GUI for creating, reading, validating, and launching **Windows Sandbox (`.wsb`)** configurations, as well as viewing and managing **Windows Sandbox local Registry policies** (Policy CSP / `WindowsSandbox.admx`).
 
+I worked with Gemini 4 Neon and VSCode to build this for myself to help create and update WSB files for sandboxing. I pushed it to a public repo as there's not reason to make this one private. 
+
 ## Features
 
 - **WSB Configuration Builder (`.wsb`)**:
@@ -37,3 +39,8 @@ A native Windows WPF (.NET 8) GUI for creating, reading, validating, and launchi
 
 The compiled binary is written to:
 `src\KingoftheSandbox\bin\Release\net8.0-windows\KingoftheSandbox.exe`
+
+## License
+
+This project is licensed under the [MIT No Attribution (MIT-0)](./LICENSE) license — you are free to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of this software with no restrictions or attribution required.
+
