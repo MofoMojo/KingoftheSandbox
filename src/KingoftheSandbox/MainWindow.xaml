@@ -52,12 +52,12 @@
         </Border>
 
         <!-- Main Tabs -->
-        <TabControl Grid.Row="1" Background="Transparent" BorderThickness="0" Padding="0">
+        <TabControl Grid.Row="1" SelectedIndex="{Binding SelectedTabIndex}" Background="Transparent" BorderThickness="0" Padding="0">
 
             <!-- ========================================================= -->
             <!-- TAB 1: WSB CONFIGURATION BUILDER (.wsb)                   -->
             <!-- ========================================================= -->
-            <TabItem Header="WSB Configuration Builder (.wsb)">
+            <TabItem Header="WSB Builder (.wsb)">
                 <Grid Margin="14,10,14,10">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -87,6 +87,7 @@
                                 <TextBlock Text="Presets:" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" Margin="0,0,6,0" FontSize="12" />
                                 <Button Content="Windows Default" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" Padding="8,4" FontSize="12" Command="{Binding ApplyPresetDefaultCommand}" />
                                 <Button Content="Hardened / Air-Gapped" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" Padding="8,4" FontSize="12" Command="{Binding ApplyPresetHardenedCommand}" />
+                                <Button Content="Gloves-Off (No SAC)" Style="{StaticResource WarningButton}" Margin="0,0,6,0" Padding="8,4" FontSize="12" Command="{Binding ApplyPresetGlovesOffCommand}" ToolTip="Air-gapped &amp; isolated Sandbox with Smart App Control disabled inside the guest container" />
                                 <Button Content="Dev &amp; Testing" Style="{StaticResource SecondaryButton}" Padding="8,4" FontSize="12" Command="{Binding ApplyPresetDevCommand}" />
                             </WrapPanel>
 
@@ -200,7 +201,8 @@
                                                       VerticalAlignment="Center" />
                                         </DockPanel>
                                         <TextBlock Text="{x:Static models:WsbDocumentationCatalog.MemoryExplanation}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12.5" />
-                                        <Grid Margin="0,10,0,0" IsEnabled="{Binding Config.UseCustomMemory}">
+                                        <TextBlock Text="{Binding HostMemoryHintText}" Foreground="{StaticResource AccentBlue}" FontSize="11.5" Margin="0,4,0,0" />
+                                        <Grid Margin="0,8,0,0" IsEnabled="{Binding Config.UseCustomMemory}">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="12" />
@@ -374,6 +376,37 @@
                                             </Border>
                                         </StackPanel>
                                         <TextBlock Text="{x:Static models:WsbDocumentationCatalog.LogonCommandExplanation}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12" Margin="0,0,0,8" />
+
+                                        <Border Background="{StaticResource BgCardAlt}" BorderBrush="{StaticResource AccentAmber}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
+                                            <StackPanel>
+                                                <TextBlock Text="GUEST STARTUP TWEAKS (INSIDE SANDBOX ONLY — HOST PC UNAFFECTED)" FontSize="11" FontWeight="Bold" Foreground="{StaticResource AccentAmber}" Margin="0,0,0,6" />
+                                                <CheckBox Content="Disable Smart App Control (SAC) inside Sandbox (VerifiedAndReputablePolicyState=0 + CiTool -r)"
+                                                          IsChecked="{Binding Config.DisableSmartAppControlInSandbox}"
+                                                          Foreground="{StaticResource TextPrimary}"
+                                                          FontSize="12"
+                                                          Margin="0,0,0,4" />
+                                                <CheckBox Content="Disable SmartScreen inside Sandbox (stops 'Windows protected your PC' prompts)"
+                                                          IsChecked="{Binding Config.DisableSmartScreenInSandbox}"
+                                                          Foreground="{StaticResource TextPrimary}"
+                                                          FontSize="12"
+                                                          Margin="0,0,0,4" />
+                                                <CheckBox Content="Disable Defender Real-Time Monitoring &amp; Sample Submission inside Sandbox"
+                                                          IsChecked="{Binding Config.DisableDefenderInSandbox}"
+                                                          Foreground="{StaticResource TextPrimary}"
+                                                          FontSize="12"
+                                                          Margin="0,0,0,4" />
+                                                <CheckBox Content="Explorer Power-User Defaults inside Sandbox (show file extensions &amp; hidden files)"
+                                                          IsChecked="{Binding Config.ExplorerPowerUserInSandbox}"
+                                                          Foreground="{StaticResource TextPrimary}"
+                                                          FontSize="12"
+                                                          Margin="0,0,0,6" />
+                                                <CheckBox Content="Auto-chain startup tweaks into a single cmd.exe /c command (recommended for full Win10/11 compatibility)"
+                                                          IsChecked="{Binding Config.ChainStartupCommands}"
+                                                          Foreground="{StaticResource TextMuted}"
+                                                          FontSize="11.5" />
+                                            </StackPanel>
+                                        </Border>
+
                                         <TextBox Style="{StaticResource DarkTextBox}"
                                                  FontFamily="Consolas"
                                                  AcceptsReturn="True"
@@ -735,9 +768,295 @@
             </TabItem>
 
             <!-- ========================================================= -->
-            <!-- TAB 2: LOCAL POLICY CONFIGURATION (REGISTRY / POLICY CSP) -->
+            <!-- TAB 2: PROFILES LIBRARY & EXPLORER SHORTCUTS              -->
             <!-- ========================================================= -->
-            <TabItem Header="Local Policy Configuration (Registry / CSP)">
+            <TabItem Header="Profiles &amp; Shortcuts">
+                <Grid Margin="14,10,14,10">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Profiles Toolbar -->
+                    <Border Grid.Row="0" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,10">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Save Current WSB Config as Profile:" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" FontSize="12.5" Margin="0,0,8,0" />
+                                <TextBox Style="{StaticResource DarkTextBox}" Width="240" Text="{Binding NewProfileName, UpdateSourceTrigger=PropertyChanged}" ToolTip="Enter a profile name (e.g. Malware-Lab or Clean-Browser)" />
+                                <Button Content="Save Profile" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Command="{Binding SaveCurrentAsProfileCommand}" />
+                            </StackPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                <Button Content="Refresh Profiles" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" Command="{Binding RefreshProfilesCommand}" />
+                                <Button Content="Open Profiles Folder" Style="{StaticResource SecondaryButton}" Command="{Binding OpenProfilesFolderCommand}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Split: Profile Library (Left) + Explorer Shell Integration (Right) -->
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.6*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="1*" MinWidth="340" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Saved Profiles List -->
+                        <Border Grid.Column="0" Style="{StaticResource CardBorder}" Margin="0">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <StackPanel Grid.Row="0" Margin="0,0,0,10">
+                                    <TextBlock Text="SAVED .WSB PROFILES LIBRARY" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" />
+                                    <TextBlock Text="{Binding ProfilesDirectoryPath}" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,2,0,0" />
+                                </StackPanel>
+
+                                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl ItemsSource="{Binding SavedProfiles}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{StaticResource BgCardAlt}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,8">
+                                                    <DockPanel>
+                                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                                            <Button Content="Load" Style="{StaticResource PrimaryButton}" Padding="10,5" FontSize="12" Margin="0,0,6,0"
+                                                                    Command="{Binding DataContext.LoadProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}" />
+                                                            <Button Content="Launch" Style="{StaticResource SuccessButton}" Padding="10,5" FontSize="12" Margin="0,0,6,0"
+                                                                    Command="{Binding DataContext.LaunchProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}" />
+                                                            <Button Content="Duplicate" Style="{StaticResource SecondaryButton}" Padding="8,5" FontSize="12" Margin="0,0,6,0"
+                                                                    Command="{Binding DataContext.DuplicateProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}" />
+                                                            <Button Content="Delete" Style="{StaticResource SecondaryButton}" Padding="8,5" FontSize="12" Foreground="#FCA5A5"
+                                                                    Command="{Binding DataContext.DeleteProfileCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}" />
+                                                        </StackPanel>
+
+                                                        <StackPanel>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <TextBlock Text="{Binding Name}" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                                                                <TextBlock Text="{Binding LastModified, StringFormat='  (Modified: {0:yyyy-MM-dd HH:mm})'}" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                            <TextBlock Text="{Binding QuickPreview}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,4,0,0" />
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Grid>
+                        </Border>
+
+                        <!-- Windows Explorer Context Menu Integration -->
+                        <StackPanel Grid.Column="2">
+                            <Border Style="{StaticResource CardBorder}">
+                                <StackPanel>
+                                    <TextBlock Text="WINDOWS EXPLORER INTEGRATION" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="0,0,0,8" />
+                                    <TextBlock Text="Right-Click Context Menu for .wsb Files" FontSize="14.5" FontWeight="SemiBold" Margin="0,0,0,6" />
+                                    <TextBlock Text="Adds an 'Edit in KingoftheSandbox' option when you right-click any .wsb file in Windows Explorer. Stored under HKCU (per-user), so no Administrator privileges are needed." TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12.5" Margin="0,0,0,10" />
+
+                                    <Border Background="{StaticResource BgCardAlt}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,12">
+                                        <TextBlock Text="{Binding ExplorerContextMenuStatusText}" TextWrapping="Wrap" Foreground="{StaticResource AccentBlue}" FontSize="12" FontWeight="SemiBold" />
+                                    </Border>
+
+                                    <WrapPanel>
+                                        <Button Content="Register Context Menu" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Command="{Binding RegisterContextMenuCommand}" />
+                                        <Button Content="Remove Context Menu" Style="{StaticResource SecondaryButton}" Command="{Binding UnregisterContextMenuCommand}" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Profiles Summary Bar -->
+                    <Border Grid.Row="2" Background="#0F172A" BorderBrush="{StaticResource AccentBlue}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="PROFILES &amp; SHORTCUTS SUMMARY" FontSize="11" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="0,0,0,4" />
+                            <TextBlock Text="{Binding ProfilesSummaryText}" TextWrapping="Wrap" FontSize="12.5" Foreground="{StaticResource TextPrimary}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- ========================================================= -->
+            <!-- TAB 3: LIVE RUNNING SANDBOXES (wsb.exe CLI)               -->
+            <!-- ========================================================= -->
+            <TabItem Header="Live Sandboxes (wsb.exe)">
+                <Grid Margin="14,10,14,10">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Live Toolbar -->
+                    <Border Grid.Row="0" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,10">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                                <TextBlock Text="Control Running Windows Sandbox Instances via wsb.exe" FontSize="13.5" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding WsbCliStatusText}" FontSize="12" Foreground="{StaticResource AccentBlue}" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="Refresh Running Sandboxes" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Command="{Binding RefreshRunningSandboxesCommand}" />
+                                <Button Content="Reconnect Window" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" Command="{Binding ConnectRunningSandboxCommand}" />
+                                <Button Content="Stop / Terminate Selected" Style="{StaticResource WarningButton}" Command="{Binding StopRunningSandboxCommand}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Split: Running List (Left) + Hot-Share & Exec (Right) -->
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="0.95*" MinWidth="320" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="1.55*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Running Sandboxes List -->
+                        <Border Grid.Column="0" Style="{StaticResource CardBorder}" Margin="0">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Text="RUNNING SANDBOX INSTANCES" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="0,0,0,8" />
+
+                                <ListBox Grid.Row="1"
+                                         ItemsSource="{Binding RunningSandboxes}"
+                                         SelectedItem="{Binding SelectedRunningSandbox}"
+                                         Background="{StaticResource BgInput}"
+                                         BorderBrush="{StaticResource BorderSubtle}"
+                                         BorderThickness="1"
+                                         Foreground="{StaticResource TextPrimary}"
+                                         Padding="4">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{StaticResource BgCardAlt}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="2,3">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Id}" FontFamily="Consolas" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                                                    <TextBlock Text="{Binding IpAddress, StringFormat='IP Address: {0}'}" FontSize="12" Foreground="{StaticResource AccentBlue}" Margin="0,3,0,0" />
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Grid>
+                        </Border>
+
+                        <!-- Right: Hot-Share Folder & Live Exec -->
+                        <Grid Grid.Column="2">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="10" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Hot-Share Folder Card -->
+                            <Border Grid.Row="0" Style="{StaticResource CardBorder}" Margin="0">
+                                <StackPanel>
+                                    <TextBlock Text="HOT-SHARE FOLDER INTO RUNNING SANDBOX (wsb share)" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="0,0,0,8" />
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="115" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Host Folder:" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" FontSize="12" />
+                                        <TextBox Grid.Column="1" Style="{StaticResource DarkTextBox}" Text="{Binding HotShareHostPath, UpdateSourceTrigger=PropertyChanged}" />
+                                        <Button Grid.Column="2" Content="Browse..." Style="{StaticResource SecondaryButton}" Margin="6,0,0,0" Padding="8,4" FontSize="12" Command="{Binding BrowseHotShareFolderCommand}" />
+                                    </Grid>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="115" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Sandbox Path:" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" FontSize="12" />
+                                        <TextBox Grid.Column="1" Style="{StaticResource DarkTextBox}" Text="{Binding HotShareSandboxPath, UpdateSourceTrigger=PropertyChanged}" ToolTip="Optional destination inside Sandbox (blank = Desktop)" />
+                                        <CheckBox Grid.Column="2" Content="Allow Write" IsChecked="{Binding HotShareAllowWrite}" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" Margin="10,0,10,0" />
+                                        <Button Grid.Column="3" Content="Share Now" Style="{StaticResource PrimaryButton}" Padding="12,5" Command="{Binding HotShareFolderCommand}" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Execute Command Card -->
+                            <Border Grid.Row="2" Style="{StaticResource CardBorder}" Margin="0">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+
+                                    <TextBlock Grid.Row="0" Text="EXECUTE COMMAND IN RUNNING SANDBOX (wsb exec)" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="0,0,0,8" />
+
+                                    <Grid Grid.Row="1" Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="115" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Command:" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" FontSize="12" />
+                                        <TextBox Grid.Column="1" Style="{StaticResource DarkTextBox}" FontFamily="Consolas" Text="{Binding LiveExecCommandText, UpdateSourceTrigger=PropertyChanged}" />
+                                        <Button Grid.Column="2" Content="Run Command" Style="{StaticResource SuccessButton}" Margin="8,0,0,0" Padding="12,5" Command="{Binding ExecuteInRunningSandboxCommand}" />
+                                    </Grid>
+
+                                    <Grid Grid.Row="2" Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="115" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="Working Dir:" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" FontSize="12" />
+                                        <TextBox Grid.Column="1" Style="{StaticResource DarkTextBox}" FontFamily="Consolas" Text="{Binding LiveExecWorkingDir, UpdateSourceTrigger=PropertyChanged}" ToolTip="Optional working directory inside the Sandbox" />
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="10,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="Run As: " VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" FontSize="12" Margin="0,0,6,0" />
+                                            <RadioButton GroupName="LiveRunAs" Content="ExistingLogin" Style="{StaticResource PillRadio}" Padding="8,4" FontSize="11.5"
+                                                         IsChecked="{Binding LiveExecRunAs, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=ExistingLogin}" />
+                                            <RadioButton GroupName="LiveRunAs" Content="System" Style="{StaticResource PillRadio}" Padding="8,4" FontSize="11.5" Margin="0"
+                                                         IsChecked="{Binding LiveExecRunAs, Converter={StaticResource EnumEqualsConverter}, ConverterParameter=System}" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <TextBox Grid.Row="3"
+                                             Text="{Binding LiveExecOutput, Mode=OneWay}"
+                                             IsReadOnly="True"
+                                             FontFamily="Consolas"
+                                             FontSize="12"
+                                             Background="{StaticResource BgInput}"
+                                             Foreground="#E2E8F0"
+                                             BorderBrush="{StaticResource BorderSubtle}"
+                                             BorderThickness="1"
+                                             Padding="10"
+                                             VerticalScrollBarVisibility="Auto"
+                                             HorizontalScrollBarVisibility="Auto"
+                                             AcceptsReturn="True" />
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </Grid>
+
+                    <!-- Live Sandboxes Summary Bar -->
+                    <Border Grid.Row="2" Background="#0F172A" BorderBrush="{StaticResource AccentBlue}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="LIVE SANDBOXES SUMMARY" FontSize="11" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="0,0,0,4" />
+                            <TextBlock Text="{Binding LiveSandboxSummaryText}" TextWrapping="Wrap" FontSize="12.5" Foreground="{StaticResource TextPrimary}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- ========================================================= -->
+            <!-- TAB 4: LOCAL POLICY CONFIGURATION (REGISTRY / POLICY CSP) -->
+            <!-- ========================================================= -->
+            <TabItem Header="Local Policies &amp; Host">
                 <Grid Margin="14,10,14,10">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -755,9 +1074,12 @@
 
                             <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Right">
                                 <Button Content="Refresh Live Registry" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" Command="{Binding RefreshPoliciesCommand}" />
-                                <Button Content="Reset All to Not Configured" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" Command="{Binding ResetPoliciesToNotConfiguredCommand}" />
-                                <Button Content="Export .reg File..." Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" Command="{Binding ExportRegFileCommand}" />
-                                <Button Content="Apply Changes to Registry" Style="{StaticResource PrimaryButton}" Command="{Binding ApplyPoliciesCommand}" />
+                                <Button Content="Backup Live (.reg)" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" Command="{Binding BackupLivePoliciesCommand}" ToolTip="Save a restore snapshot of your current live HKLM policies" />
+                                <Button Content="Reset All" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" Command="{Binding ResetPoliciesToNotConfiguredCommand}" />
+                                <Button Content="Export .reg" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" Command="{Binding ExportRegFileCommand}" />
+                                <Button Content="Export .ps1" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" Command="{Binding ExportPowerShellScriptCommand}" />
+                                <Button Content="Export Intune CSV" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" Command="{Binding ExportIntuneCsvCommand}" />
+                                <Button Content="Apply Changes" Style="{StaticResource PrimaryButton}" Command="{Binding ApplyPoliciesCommand}" />
                             </WrapPanel>
                         </DockPanel>
                     </Border>
@@ -905,7 +1227,16 @@
                             </Expander>
 
                             <!-- RELATED HOST POLICIES & PREREQUISITES (READ-ONLY) -->
-                            <TextBlock Text="RELATED HOST POLICIES &amp; PREREQUISITES AFFECTING WINDOWS SANDBOX (LIVE READ-ONLY)" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" Margin="2,10,0,8" />
+                            <DockPanel Margin="2,10,0,8">
+                                <TextBlock DockPanel.Dock="Left" Text="HOST READINESS, VIRTUALIZATION &amp; RELATED RDP POLICIES (LIVE READ-ONLY)" FontSize="11.5" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" VerticalAlignment="Center" />
+                                <Button DockPanel.Dock="Right"
+                                        Content="Enable Windows Sandbox Feature (Admin)"
+                                        Style="{StaticResource WarningButton}"
+                                        Padding="10,4"
+                                        FontSize="12"
+                                        Visibility="{Binding IsWindowsSandboxInstalled, Converter={StaticResource InverseBoolToVis}}"
+                                        Command="{Binding EnableWindowsSandboxFeatureCommand}" />
+                            </DockPanel>
 
                             <ItemsControl ItemsSource="{Binding RelatedHostDiagnostics}">
                                 <ItemsControl.ItemTemplate>

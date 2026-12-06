@@ -18,7 +18,10 @@ public sealed class EnumEqualsConverter : IValueConverter
     {
         if (value is true && parameter is not null)
         {
-            return Enum.Parse(targetType, parameter.ToString()!, ignoreCase: true);
+            var paramText = parameter.ToString()!;
+            if (targetType == typeof(string))
+                return paramText;
+            return Enum.Parse(targetType, paramText, ignoreCase: true);
         }
         return Binding.DoNothing;
     }

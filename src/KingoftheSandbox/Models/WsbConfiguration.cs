@@ -142,6 +142,11 @@ public sealed class WsbConfiguration : INotifyPropertyChanged
     private bool _useCustomMemory;
     private int _memoryInMB = 4096;
     private string _logonCommand = string.Empty;
+    private bool _disableSmartAppControlInSandbox;
+    private bool _disableSmartScreenInSandbox;
+    private bool _disableDefenderInSandbox;
+    private bool _explorerPowerUserInSandbox;
+    private bool _chainStartupCommands = true;
 
     // Advanced / Undocumented settings mined from WindowsSandbox.exe & SandboxCommon.dll
     private WsbToggleValue _smartCardRedirection = WsbToggleValue.Default;
@@ -223,6 +228,36 @@ public sealed class WsbConfiguration : INotifyPropertyChanged
     {
         get => _logonCommand;
         set { if (_logonCommand != value) { _logonCommand = value; OnPropertyChanged(); } }
+    }
+
+    public bool DisableSmartAppControlInSandbox
+    {
+        get => _disableSmartAppControlInSandbox;
+        set { if (_disableSmartAppControlInSandbox != value) { _disableSmartAppControlInSandbox = value; OnPropertyChanged(); } }
+    }
+
+    public bool DisableSmartScreenInSandbox
+    {
+        get => _disableSmartScreenInSandbox;
+        set { if (_disableSmartScreenInSandbox != value) { _disableSmartScreenInSandbox = value; OnPropertyChanged(); } }
+    }
+
+    public bool DisableDefenderInSandbox
+    {
+        get => _disableDefenderInSandbox;
+        set { if (_disableDefenderInSandbox != value) { _disableDefenderInSandbox = value; OnPropertyChanged(); } }
+    }
+
+    public bool ExplorerPowerUserInSandbox
+    {
+        get => _explorerPowerUserInSandbox;
+        set { if (_explorerPowerUserInSandbox != value) { _explorerPowerUserInSandbox = value; OnPropertyChanged(); } }
+    }
+
+    public bool ChainStartupCommands
+    {
+        get => _chainStartupCommands;
+        set { if (_chainStartupCommands != value) { _chainStartupCommands = value; OnPropertyChanged(); } }
     }
 
     public WsbToggleValue SmartCardRedirection
@@ -359,6 +394,11 @@ public sealed class WsbConfiguration : INotifyPropertyChanged
         UseCustomMemory = false;
         MemoryInMB = 4096;
         LogonCommand = string.Empty;
+        DisableSmartAppControlInSandbox = false;
+        DisableSmartScreenInSandbox = false;
+        DisableDefenderInSandbox = false;
+        ExplorerPowerUserInSandbox = false;
+        ChainStartupCommands = true;
         SmartCardRedirection = WsbToggleValue.Default;
         FullScreenMode = WsbToggleValue.Default;
         UseTargetDisplay = false;

@@ -277,4 +277,131 @@ public class KingoftheSandboxTests
         Assert.Contains(@"[HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Containers\CmService\Policy]", reg);
         Assert.Contains("\"DevelopmentMode\"=dword:00000001", reg);
     }
+
+    [Fact]
+    public void WsbSerializer_DisableSmartAppControlInSandbox_SerializesAndRoundTripsCleanly()
+    {
+        var config = new WsbConfiguration
+        {
+            DisableSmartAppControlInSandbox = true
+        };
+
+        var xml = WsbSerializer.Serialize(config);
+        Assert.Contains("VerifiedAndReputablePolicyState", xml);
+        Assert.Contains("&amp;&amp; CiTool.exe -r", xml);
+
+        var parsed = WsbSerializer.Deserialize(xml);
+        Assert.True(parsed.DisableSmartAppControlInSandbox);
+        Assert.Equal(string.Empty, parsed.LogonCommand);
+
+        var summary = WsbSerializer.BuildReadableSummary(parsed);
+        Assert.Contains("Smart App Control inside Sandbox", summary.DisabledItems);
+    }
+
+    [Fact]
+    public void WsbSerializer_ChainsAllGuestStartupTweaksAndCustomCommand_AndRoundTrips()
+    {
+        var config = new WsbConfiguration
+        {
+            DisableSmartAppControlInSandbox = true,
+            DisableSmartScreenInSandbox = true,
+            DisableDefenderInSandbox = true,
+            ExplorerPowerUserInSandbox = true,
+            ChainStartupCommands = true,
+            LogonCommand = "notepad.exe"
+        };
+
+        var xml = WsbSerializer.Serialize(config);
+        Assert.Contains("VerifiedAndReputablePolicyState", xml);
+        Assert.Contains("EnableSmartScreen", xml);
+        Assert.Contains("Set-MpPreference", xml);
+        Assert.Contains("HideFileExt", xml);
+        Assert.Contains("notepad.exe", xml);
+
+        var parsed = WsbSerializer.Deserialize(xml);
+        Assert.True(parsed.DisableSmartAppControlInSandbox);
+        Assert.True(parsed.DisableSmartScreenInSandbox);
+        Assert.True(parsed.DisableDefenderInSandbox);
+        Assert.True(parsed.ExplorerPowerUserInSandbox);
+        Assert.Equal("notepad.exe", parsed.LogonCommand);
+    }
+
+    [Fact]
+    public void WsbSerializer_Validate_WarnsWhenMemoryExceeds75PercentOfHostRam()
+    {
+        var config = new WsbConfiguration
+        {
+            UseCustomMemory = true,
+            MemoryInMB = 14000
+        };
+
+        var diagnostics = WsbSerializer.Validate(config, localPolicies: null, hostTotalMemoryMb: 16384);
+        Assert.Contains(diagnostics, d => d.Setting == "Host RAM Guardrail" && d.Severity == DiagnosticSeverity.Warning);
+    }
+
+    [Fact]
+    public void WsbCliService_ParsesListAndIpJson()
+    {
+        const string listJson = """
+        {
+          "WindowsSandboxEnvironments": [
+            { "Id": "9fd14cc3-6809-4c2d-aecf-7e13d4458fea" }
+          ]
+        }
+        """;
+        const string ipJson = """
+        {
+          "Networks": [
+            { "IpV4Address": "172.31.192.193" }
+          ]
+        }
+        """;
+
+        var ids = WsbCliService.ParseListJson(listJson);
+        Assert.Single(ids);
+        Assert.Equal("9fd14cc3-6809-4c2d-aecf-7e13d4458fea", ids[0]);
+        Assert.Equal("172.31.192.193", WsbCliService.ParseIpJson(ipJson));
+    }
+
+    [Fact]
+    public void ProfileLibraryService_SavesListsDuplicatesAndDeletesProfiles()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"KotsProfiles_{Guid.NewGuid():N}");
+        try
+        {
+            var xml = WsbSerializer.Serialize(new WsbConfiguration { Networking = WsbToggleValue.Disable });
+            var saved = ProfileLibraryService.SaveProfile("Malware Lab", xml, tempDir);
+            Assert.True(File.Exists(saved));
+
+            var copy = ProfileLibraryService.DuplicateProfile(saved, tempDir);
+            Assert.True(File.Exists(copy));
+
+            var listed = ProfileLibraryService.ListProfiles(tempDir);
+            Assert.Equal(2, listed.Count);
+
+            ProfileLibraryService.DeleteProfile(copy);
+            Assert.Single(ProfileLibraryService.ListProfiles(tempDir));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SandboxPolicyService_ExportsPowerShellScriptAndIntuneCsv()
+    {
+        var policies = SandboxPolicyService.CreatePolicyCatalog();
+        policies.Single(p => p.PolicyName == "AllowNetworking").DesiredState = PolicyState.Disabled;
+        policies.Single(p => p.PolicyName == "AllowVGPU").DesiredState = PolicyState.Enabled;
+
+        var ps1 = SandboxPolicyService.GeneratePowerShellDeploymentScript(policies);
+        Assert.Contains("#Requires -RunAsAdministrator", ps1);
+        Assert.Contains("Set-ItemProperty -Path $policyPath -Name 'AllowNetworking' -Value 0 -Type DWord", ps1);
+        Assert.Contains("Set-ItemProperty -Path $policyPath -Name 'AllowVGPU' -Value 1 -Type DWord", ps1);
+
+        var csv = SandboxPolicyService.GenerateIntuneOmaUriCsv(policies);
+        Assert.Contains("PolicyName,FriendlyName,OMA-URI,DataType,DesiredValue,LiveValue,ApplicableOS", csv);
+        Assert.Contains("./Device/Vendor/MSFT/Policy/Config/WindowsSandbox/AllowNetworking", csv);
+    }
 }

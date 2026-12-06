@@ -8,6 +8,20 @@ namespace KingoftheSandbox.Services;
 
 public static class WsbSerializer
 {
+    public const string SmartAppControlSnippet =
+        @"reg add ""HKLM\SYSTEM\CurrentControlSet\Control\CI\Policy"" /v VerifiedAndReputablePolicyState /t REG_DWORD /d 0 /f && CiTool.exe -r";
+
+    public const string SmartScreenSnippet =
+        @"reg add ""HKLM\SOFTWARE\Policies\Microsoft\Windows\System"" /v EnableSmartScreen /t REG_DWORD /d 0 /f && reg add ""HKCU\Software\Microsoft\Windows\CurrentVersion\AppHost"" /v EnableWebContentEvaluation /t REG_DWORD /d 0 /f";
+
+    public const string DefenderSnippet =
+        @"powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ""Set-MpPreference -DisableRealtimeMonitoring $true -SubmitSamplesConsent 2 -MAPSReporting 0""";
+
+    public const string ExplorerPowerUserSnippet =
+        @"reg add ""HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"" /v HideFileExt /t REG_DWORD /d 0 /f && reg add ""HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"" /v Hidden /t REG_DWORD /d 1 /f";
+
+    public const string DisableSmartAppControlCommand = "cmd.exe /c " + SmartAppControlSnippet;
+
     public static string Serialize(WsbConfiguration config, bool includeDefaultElements = false)
     {
         var root = new XElement("Configuration");
@@ -44,23 +58,52 @@ public static class WsbSerializer
             root.Add(mappedFoldersEl);
         }
 
-        if (!string.IsNullOrWhiteSpace(config.LogonCommand))
-        {
-            var commands = config.LogonCommand
+        var tweakSnippets = new List<string>();
+        if (config.DisableSmartAppControlInSandbox) tweakSnippets.Add(SmartAppControlSnippet);
+        if (config.DisableSmartScreenInSandbox) tweakSnippets.Add(SmartScreenSnippet);
+        if (config.DisableDefenderInSandbox) tweakSnippets.Add(DefenderSnippet);
+        if (config.ExplorerPowerUserInSandbox) tweakSnippets.Add(ExplorerPowerUserSnippet);
+
+        var userCommands = string.IsNullOrWhiteSpace(config.LogonCommand)
+            ? []
+            : config.LogonCommand
                 .Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
                 .Select(c => c.Trim())
                 .Where(c => !string.IsNullOrWhiteSpace(c))
                 .ToList();
 
-            if (commands.Count > 0)
+        var logonCommands = new List<string>();
+        if (config.ChainStartupCommands && tweakSnippets.Count > 0)
+        {
+            var chainedParts = new List<string>(tweakSnippets);
+            if (userCommands.Count == 1)
             {
-                var logonEl = new XElement("LogonCommand");
-                foreach (var cmd in commands)
-                {
-                    logonEl.Add(new XElement("Command", cmd));
-                }
-                root.Add(logonEl);
+                chainedParts.Add(userCommands[0]);
+                logonCommands.Add("cmd.exe /c " + string.Join(" && ", chainedParts));
             }
+            else
+            {
+                logonCommands.Add("cmd.exe /c " + string.Join(" && ", chainedParts));
+                logonCommands.AddRange(userCommands);
+            }
+        }
+        else
+        {
+            foreach (var snippet in tweakSnippets)
+            {
+                logonCommands.Add("cmd.exe /c " + snippet);
+            }
+            logonCommands.AddRange(userCommands);
+        }
+
+        if (logonCommands.Count > 0)
+        {
+            var logonEl = new XElement("LogonCommand");
+            foreach (var cmd in logonCommands)
+            {
+                logonEl.Add(new XElement("Command", cmd));
+            }
+            root.Add(logonEl);
         }
 
         // Advanced / Undocumented elements (always omitted unless explicitly configured)
@@ -182,9 +225,19 @@ public static class WsbSerializer
                 .Where(v => !string.IsNullOrWhiteSpace(v))
                 .ToList();
 
-            if (commands.Count > 0)
+            var remaining = new List<string>();
+            foreach (var cmd in commands)
             {
-                config.LogonCommand = string.Join(Environment.NewLine, commands);
+                var stripped = StripKnownStartupTweaks(cmd, config);
+                if (!string.IsNullOrWhiteSpace(stripped))
+                {
+                    remaining.Add(stripped);
+                }
+            }
+
+            if (remaining.Count > 0)
+            {
+                config.LogonCommand = string.Join(Environment.NewLine, remaining);
             }
         }
 
@@ -244,7 +297,8 @@ public static class WsbSerializer
 
     public static IReadOnlyList<ValidationDiagnostic> Validate(
         WsbConfiguration config,
-        IReadOnlyCollection<SandboxPolicyItem>? localPolicies = null)
+        IReadOnlyCollection<SandboxPolicyItem>? localPolicies = null,
+        long? hostTotalMemoryMb = null)
     {
         var diagnostics = new List<ValidationDiagnostic>();
 
@@ -254,6 +308,13 @@ public static class WsbSerializer
                 DiagnosticSeverity.Warning,
                 "MemoryInMB",
                 $"MemoryInMB is {config.MemoryInMB} MB. Windows Sandbox requires at least 2048 MB and will automatically bump insufficient values to 2048 MB."));
+        }
+        else if (config.UseCustomMemory && hostTotalMemoryMb is > 0 && config.MemoryInMB > (long)(hostTotalMemoryMb.Value * 0.75))
+        {
+            diagnostics.Add(new ValidationDiagnostic(
+                DiagnosticSeverity.Warning,
+                "Host RAM Guardrail",
+                $"Requested MemoryInMB ({config.MemoryInMB:N0} MB) exceeds 75% of your host's total physical RAM ({hostTotalMemoryMb.Value:N0} MB). Consider lowering it to avoid host memory pressure."));
         }
 
         if (WsbDocumentationCatalog.IsEffectivelyEnabled(WsbDocumentationCatalog.Networking, config.Networking))
@@ -363,6 +424,20 @@ public static class WsbSerializer
             }
         }
 
+        var guestTweaks = new List<string>();
+        if (config.DisableSmartAppControlInSandbox) guestTweaks.Add("Smart App Control Off");
+        if (config.DisableSmartScreenInSandbox) guestTweaks.Add("SmartScreen Off");
+        if (config.DisableDefenderInSandbox) guestTweaks.Add("Defender Real-Time Off");
+        if (config.ExplorerPowerUserInSandbox) guestTweaks.Add("Explorer Extensions + Hidden Files");
+
+        if (guestTweaks.Count > 0)
+        {
+            diagnostics.Add(new ValidationDiagnostic(
+                DiagnosticSeverity.Info,
+                "Guest Startup Tweaks",
+                $"Active inside Sandbox only (host PC unaffected): {string.Join(", ", guestTweaks)}."));
+        }
+
         if (!string.IsNullOrWhiteSpace(config.AccountPassword))
         {
             diagnostics.Add(new ValidationDiagnostic(
@@ -418,18 +493,40 @@ public static class WsbSerializer
             ? "None"
             : $"{config.MappedFolders.Count} folder(s) ({roCount} read-only, {rwCount} read/write)";
 
-        var logonLines = string.IsNullOrWhiteSpace(config.LogonCommand)
-            ? []
-            : config.LogonCommand.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
-                .Select(s => s.Trim())
-                .Where(s => !string.IsNullOrWhiteSpace(s))
-                .ToList();
+        var logonLines = new List<string>();
+        if (config.DisableSmartAppControlInSandbox)
+        {
+            disabled.Add("Smart App Control inside Sandbox");
+            logonLines.Add("Disable SAC");
+        }
+        if (config.DisableSmartScreenInSandbox)
+        {
+            disabled.Add("SmartScreen inside Sandbox");
+            logonLines.Add("Disable SmartScreen");
+        }
+        if (config.DisableDefenderInSandbox)
+        {
+            disabled.Add("Defender Real-Time inside Sandbox");
+            logonLines.Add("Disable Defender RT");
+        }
+        if (config.ExplorerPowerUserInSandbox)
+        {
+            enabled.Add("Explorer File Extensions & Hidden Files (Guest)");
+            logonLines.Add("Explorer Power-User");
+        }
+        if (!string.IsNullOrWhiteSpace(config.LogonCommand))
+        {
+            logonLines.AddRange(
+                config.LogonCommand.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(s => s.Trim())
+                    .Where(s => !string.IsNullOrWhiteSpace(s)));
+        }
 
         var logonText = logonLines.Count switch
         {
             0 => "None",
             1 => logonLines[0],
-            _ => $"{logonLines.Count} commands ({logonLines[0]} ...)"
+            _ => $"{logonLines.Count} commands ({logonLines[0]} + {logonLines.Count - 1} more)"
         };
 
         var advanced = GetActiveAdvancedSettings(config);
@@ -464,6 +561,44 @@ public static class WsbSerializer
         if (config.SilentMode != WsbToggleValue.Default) list.Add($"SilentMode={config.SilentMode}");
         if (!string.IsNullOrWhiteSpace(config.ExitInfoPath)) list.Add($"ExitInfoPath={config.ExitInfoPath.Trim()}");
         return list;
+    }
+
+    private static string StripKnownStartupTweaks(string command, WsbConfiguration config)
+    {
+        var working = command.Trim();
+        var hadPrefix = working.StartsWith("cmd.exe /c ", StringComparison.OrdinalIgnoreCase);
+        if (hadPrefix)
+        {
+            working = working["cmd.exe /c ".Length..].Trim();
+        }
+
+        var matchedAny = false;
+        (string Snippet, Action Apply)[] known =
+        [
+            (SmartAppControlSnippet, () => config.DisableSmartAppControlInSandbox = true),
+            (SmartScreenSnippet, () => config.DisableSmartScreenInSandbox = true),
+            (DefenderSnippet, () => config.DisableDefenderInSandbox = true),
+            (ExplorerPowerUserSnippet, () => config.ExplorerPowerUserInSandbox = true)
+        ];
+
+        foreach (var (snippet, apply) in known)
+        {
+            var idx = working.IndexOf(snippet, StringComparison.OrdinalIgnoreCase);
+            if (idx >= 0)
+            {
+                apply();
+                matchedAny = true;
+                working = working.Remove(idx, snippet.Length).Trim();
+                while (working.StartsWith("&&")) working = working[2..].Trim();
+                while (working.EndsWith("&&")) working = working[..^2].Trim();
+                working = working.Replace("&&  &&", "&&").Replace("&& &&", "&&").Trim();
+            }
+        }
+
+        if (!matchedAny)
+            return command;
+
+        return working;
     }
 
     private static void CheckPolicyConflict(
